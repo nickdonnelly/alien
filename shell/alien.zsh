@@ -43,11 +43,18 @@ if command -v alien >/dev/null 2>&1; then
       _alien_rc+=$_f
     done
   fi
-  ALIEN_RC_FILES="${(j.:.)_alien_rc}" alias 2>/dev/null | \
-    ALIEN_RC_FILES="${(j.:.)_alien_rc}" command alien import-shell --quiet
+  # Runs in the background so shell startup doesn't wait on the binary. The
+  # forked job inherits this shell's aliases, and the store lock keeps
+  # concurrent shells from clobbering each other. Auto-pull (no-op unless
+  # enabled and throttle elapsed) runs after the import in the same job so the
+  # two don't contend for the store. Anything it pulls is live in the next
+  # shell, or after the next `alien` command re-sources aliases.sh.
+  {
+    ALIEN_RC_FILES="${(j.:.)_alien_rc}" alias 2>/dev/null | \
+      ALIEN_RC_FILES="${(j.:.)_alien_rc}" command alien import-shell --quiet
+    command alien sync maybe-pull
+  } </dev/null >/dev/null 2>&1 &!
   unset _alien_rc _f
-  # Optional auto-pull (no-op unless enabled and throttle elapsed).
-  command alien sync maybe-pull 2>/dev/null
 fi
 
 # ---------------- usage tracking -----------------------------------------
@@ -83,8 +90,8 @@ if [[ "$ALIEN_TRACK" != 0 ]] && command -v alien >/dev/null 2>&1; then
   _alien_load_names
   autoload -Uz add-zsh-hook
   add-zsh-hook preexec _alien_track_preexec
-  # Fold hits from previous sessions into usage.json.
-  command alien track flush 2>/dev/null
+  # Fold hits from previous sessions into usage.json (in the background).
+  command alien track flush </dev/null >/dev/null 2>&1 &!
 fi
 
 # `alien` shell function: captures the previous command via `fc -ln -1` so that

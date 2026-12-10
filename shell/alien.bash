@@ -33,10 +33,19 @@ if command -v alien >/dev/null 2>&1; then
   for _f in ~/.bashrc ~/.bash_profile ~/.profile ~/.aliases ~/.bash_aliases; do
     [[ -r $_f ]] && _alien_rc+="$_f:"
   done
-  ALIEN_RC_FILES="${_alien_rc%:}" alias 2>/dev/null |
-    ALIEN_RC_FILES="${_alien_rc%:}" command alien import-shell --quiet
+  # Runs in the background so shell startup doesn't wait on the binary; the
+  # outer subshell detaches the job so bash prints no job-control noise.
+  # Auto-pull runs after the import in the same job so the two don't contend
+  # for the store. Anything it pulls is live in the next shell, or after the
+  # next `alien` command re-sources aliases.sh.
+  (
+    {
+      ALIEN_RC_FILES="${_alien_rc%:}" alias 2>/dev/null |
+        ALIEN_RC_FILES="${_alien_rc%:}" command alien import-shell --quiet
+      command alien sync maybe-pull
+    } </dev/null >/dev/null 2>&1 &
+  )
   unset _alien_rc _f
-  command alien sync maybe-pull 2>/dev/null
 fi
 
 # ---------------- usage tracking -----------------------------------------
@@ -93,8 +102,8 @@ if [[ "$ALIEN_TRACK" != 0 && $- == *i* ]] && command -v alien >/dev/null 2>&1; t
   _alien_load_names
   unset _alien_last_seen
   PROMPT_COMMAND="_alien_track_prompt${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
-  # Fold hits from previous sessions into usage.json.
-  command alien track flush 2>/dev/null
+  # Fold hits from previous sessions into usage.json (in the background).
+  (command alien track flush </dev/null >/dev/null 2>&1 &)
 fi
 
 # `alien` wrapper: capture previous command and pass it via --prev-cmd, then
