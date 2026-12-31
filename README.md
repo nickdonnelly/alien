@@ -321,8 +321,8 @@ or bash) wires it into your shell:
 
 - captures your previous command via `fc -ln -1` so `alien <name>` can
   read it
-- sources the regenerated `aliases.sh` on every alien call so new aliases
-  go live immediately
+- reloads the regenerated `aliases.sh` on every alien call so new, edited
+  and deleted aliases take effect immediately in that shell
 - pipes `alias` into `alien import-shell` on every shell start so the
   picker can search rc-defined aliases too
 - binds <kbd>Ctrl-G</kbd> to a ZLE / readline widget that runs the fzf

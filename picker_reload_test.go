@@ -73,3 +73,65 @@ exit
 		})
 	}
 }
+
+// Names that are deleted, renamed or disabled must stop working in the shell
+// that made the change, without touching aliases Alien doesn't own.
+func TestRemovedAliasesAreUnsetInCurrentShell(t *testing.T) {
+	for _, tc := range []struct {
+		shell string
+		args  []string
+	}{
+		{"zsh", []string{"-f", "-i"}},
+		{"bash", []string{"--norc", "-i"}},
+	} {
+		t.Run(tc.shell, func(t *testing.T) {
+			shell, err := exec.LookPath(tc.shell)
+			if err != nil {
+				t.Skip(tc.shell + " not installed")
+			}
+			home := shellHome(t)
+			for _, name := range []string{"deleted", "disabled", "renamed", "kept"} {
+				mustRun(t, home, "", name, "-c", "echo "+name)
+			}
+			env := append(pickerEnv(t, home), "VISUAL=sed -i.bak 's/^name:.*/name: newname/'")
+
+			// is_set prints "<name>:yes" or "<name>:no", which never appears in
+			// the script itself.
+			// Loading under nounset guards against bash 3.2's empty-array errors.
+			script := `alias mine='echo mine'
+set -u
+eval "$(alien init ` + tc.shell + `)"
+set +u
+is_set() { if alias "$1" >/dev/null 2>&1; then echo "$1:yes"; else echo "$1:no"; fi; }
+is_set deleted
+alien delete -f deleted
+alien disable disabled
+alien edit renamed
+echo CHAN""GED
+for n in deleted disabled renamed newname kept mine; do is_set $n; done
+alien enable disabled
+echo ENAB""LED
+is_set disabled
+exit
+`
+			out := runHookedShell(t, shell, tc.args, env, script)
+
+			before, rest, ok := strings.Cut(out, "CHANGED")
+			changed, enabled, ok2 := strings.Cut(rest, "ENABLED")
+			if !ok || !ok2 {
+				t.Fatalf("markers missing from output:\n%s", out)
+			}
+			if !strings.Contains(before, "deleted:yes") {
+				t.Errorf("alias not loaded at startup:\n%s", out)
+			}
+			for _, want := range []string{"deleted:no", "disabled:no", "renamed:no", "newname:yes", "kept:yes", "mine:yes"} {
+				if !strings.Contains(changed, want) {
+					t.Errorf("missing %q after the changes:\n%s", want, out)
+				}
+			}
+			if !strings.Contains(enabled, "disabled:yes") {
+				t.Errorf("re-enabled alias not restored:\n%s", out)
+			}
+		})
+	}
+}
