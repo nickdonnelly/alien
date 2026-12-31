@@ -158,6 +158,8 @@ a() {
 #            the expanded command when ALIEN_TAB_INSERT=command)
 #   e     -> open `alien edit <name>`
 #   d     -> open `alien delete <name>`
+# Edit and delete go through the `alien` wrapper above, not `command alien`, so
+# the change is re-sourced into this shell.
 
 # _alien_tab_text echoes what Tab should insert for the selected alias: the
 # alias name (default) or its expanded command. The mode comes from the
@@ -233,12 +235,12 @@ _alien_fzf_widget() {
       ;;
     ctrl-e)
       zle -I
-      command alien edit "$name"
+      alien edit "$name"
       zle reset-prompt
       ;;
     ctrl-d)
       zle -I
-      command alien delete "$name"
+      alien delete "$name"
       zle reset-prompt
       ;;
   esac
@@ -279,10 +281,10 @@ _alien_pick_cli() {
       print -z -- "$(_alien_tab_text "$name") "
       ;;
     ctrl-e)
-      command alien edit "$name"
+      alien edit "$name"
       ;;
     ctrl-d)
-      command alien delete "$name"
+      alien delete "$name"
       ;;
   esac
 }

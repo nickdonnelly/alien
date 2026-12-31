@@ -157,6 +157,8 @@ a() {
 }
 
 # ---------------- fuzzy picker -----------------------------------------
+# Edit and delete go through the `alien` wrapper above, not `command alien`, so
+# the change is re-sourced into this shell.
 
 _alien_run_fzf() {
   command alien tab set all >/dev/null 2>&1
@@ -228,10 +230,10 @@ _alien_fzf_widget() {
     READLINE_POINT=${#READLINE_LINE}
     ;;
   ctrl-e)
-    command alien edit "$name"
+    alien edit "$name"
     ;;
   ctrl-d)
-    command alien delete "$name"
+    alien delete "$name"
     ;;
   esac
 }
@@ -259,10 +261,10 @@ _alien_pick_cli() {
     printf '%s\n' "$(_alien_tab_text "$name")"
     ;;
   ctrl-e)
-    command alien edit "$name"
+    alien edit "$name"
     ;;
   ctrl-d)
-    command alien delete "$name"
+    alien delete "$name"
     ;;
   esac
 }

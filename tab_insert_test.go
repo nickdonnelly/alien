@@ -33,7 +33,7 @@ func tabInsertEnv(home, mode string) []string {
 
 func TestZshTabInsert(t *testing.T) {
 	zsh := lookShell(t, "zsh")
-	home := t.TempDir()
+	home := shellHome(t)
 	mustRun(t, home, "", "ll", "-c", "ls -al")
 
 	script := `eval "$(alien init zsh)"
@@ -50,7 +50,7 @@ exit
 
 func TestBashTabInsert(t *testing.T) {
 	bash := lookShell(t, "bash")
-	home := t.TempDir()
+	home := shellHome(t)
 	mustRun(t, home, "", "ll", "-c", "ls -al")
 
 	script := `eval "$(alien init bash)"
@@ -72,7 +72,7 @@ exit
 // With no ALIEN_TAB_INSERT override, the hook must honor the stored config.
 func TestZshTabInsertFromConfig(t *testing.T) {
 	zsh := lookShell(t, "zsh")
-	home := t.TempDir()
+	home := shellHome(t)
 	mustRun(t, home, "", "ll", "-c", "ls -al")
 	mustRun(t, home, "", "config", "set", "tab-insert", "command")
 

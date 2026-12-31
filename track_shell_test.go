@@ -31,6 +31,27 @@ func TestNamesFileGeneration(t *testing.T) {
 	}
 }
 
+// shellHome is t.TempDir for tests that start a hooked shell. The hook leaves
+// background jobs writing to ALIEN_HOME after the shell exits, which can make
+// t.TempDir's one-shot cleanup fail the test, so retry until they finish.
+func shellHome(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "alien-home-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		for i := 0; i < 40; i++ {
+			if os.RemoveAll(dir) == nil {
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Logf("could not remove %s", dir)
+	})
+	return dir
+}
+
 // shellEnv builds the environment for a hooked shell: alien on PATH, an
 // isolated ALIEN_HOME, tracking on.
 func shellEnv(home string) []string {
@@ -67,7 +88,7 @@ func TestZshHitCapture(t *testing.T) {
 	if err != nil {
 		t.Skip("zsh not installed")
 	}
-	home := t.TempDir()
+	home := shellHome(t)
 	mustRun(t, home, "", "ll", "-c", "ls -1")
 
 	// ZDOTDIR keeps zsh away from the user's real rc files; its .zshrc
@@ -95,7 +116,7 @@ func TestBashHitCapture(t *testing.T) {
 	if err != nil {
 		t.Skip("bash not installed")
 	}
-	home := t.TempDir()
+	home := shellHome(t)
 	mustRun(t, home, "", "ll", "-c", "ls -1")
 
 	// --norc + explicit eval keeps bash away from the user's rc files.
@@ -120,7 +141,7 @@ func TestZshTrackOptOut(t *testing.T) {
 	if err != nil {
 		t.Skip("zsh not installed")
 	}
-	home := t.TempDir()
+	home := shellHome(t)
 	mustRun(t, home, "", "ll", "-c", "ls -1")
 
 	zdot := t.TempDir()
