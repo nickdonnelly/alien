@@ -20,9 +20,27 @@
 # ALIEN_TAB_INSERT to override the stored setting for this shell only.
 : "${ALIEN_TRACK:=1}" # set to 0 to disable usage tracking
 
-# Source active aliases on startup. The Go binary regenerates this file after
-# every modification so it's always cheap and always current.
-[[ -r "$ALIEN_HOME/aliases.sh" ]] && source "$ALIEN_HOME/aliases.sh"
+# Load the active aliases, on startup and again after every change. The Go
+# binary regenerates aliases.sh after every modification so it's always cheap
+# and always current. Sourcing only adds definitions, so remember which names
+# came from the file and drop them first: that way deleted, renamed and disabled
+# aliases stop working in this shell, and aliases Alien doesn't own are left
+# alone.
+_alien_reload() {
+  local file="$ALIEN_HOME/aliases.sh" line IFS=' '
+  [[ -r $file ]] || return 0
+  # A string, not an array: bash 3.2 rejects empty arrays under `set -u`.
+  # Alias names never contain spaces or glob characters.
+  [[ -n ${_alien_loaded:-} ]] && unalias -- $_alien_loaded 2>/dev/null
+  _alien_loaded=""
+  while IFS= read -r line; do
+    [[ $line == "alias "*"='"* ]] || continue
+    line=${line#alias }
+    _alien_loaded+=" ${line%%=*}"
+  done <"$file"
+  source "$file"
+}
+_alien_reload
 
 # Index aliases already defined in rc files and plugins so the picker can
 # search them too. Pipe `alias` to the binary which merges as Source=shell.
@@ -126,7 +144,7 @@ alien() {
       HISTTIMEFORMAT='' fc -ln -50 2>/dev/null | command alien "$@"
     fi
     rc=$?
-    [[ -r "$ALIEN_HOME/aliases.sh" ]] && source "$ALIEN_HOME/aliases.sh"
+    _alien_reload
     return $rc
   fi
   local prev
@@ -136,7 +154,7 @@ alien() {
   prev="${prev#"${prev%%[![:space:]]*}"}"
   command alien --prev-cmd "$prev" "$@"
   local rc=$?
-  [[ -r "$ALIEN_HOME/aliases.sh" ]] && source "$ALIEN_HOME/aliases.sh"
+  _alien_reload
   # Refresh the tracking name set (the alias list may have just changed)
   # and fold any pending hits, detached so it never blocks the prompt.
   if [[ "$ALIEN_TRACK" != 0 ]]; then
@@ -157,6 +175,8 @@ a() {
 }
 
 # ---------------- fuzzy picker -----------------------------------------
+# Edit and delete go through the `alien` wrapper above, not `command alien`, so
+# the change is re-sourced into this shell.
 
 _alien_run_fzf() {
   command alien tab set all >/dev/null 2>&1
@@ -228,10 +248,10 @@ _alien_fzf_widget() {
     READLINE_POINT=${#READLINE_LINE}
     ;;
   ctrl-e)
-    command alien edit "$name"
+    alien edit "$name"
     ;;
   ctrl-d)
-    command alien delete "$name"
+    alien delete "$name"
     ;;
   esac
 }
@@ -259,10 +279,10 @@ _alien_pick_cli() {
     printf '%s\n' "$(_alien_tab_text "$name")"
     ;;
   ctrl-e)
-    command alien edit "$name"
+    alien edit "$name"
     ;;
   ctrl-d)
-    command alien delete "$name"
+    alien delete "$name"
     ;;
   esac
 }

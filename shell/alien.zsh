@@ -16,9 +16,27 @@
 # ALIEN_TAB_INSERT to override the stored setting for this shell only.
 : ${ALIEN_TRACK:=1}                 # set to 0 to disable usage tracking
 
-# Source the active aliases on startup. The Go binary regenerates this file
-# after every modification so it's always cheap and always current.
-[[ -r "$ALIEN_HOME/aliases.sh" ]] && source "$ALIEN_HOME/aliases.sh"
+# Load the active aliases, on startup and again after every change. The Go
+# binary regenerates aliases.sh after every modification so it's always cheap
+# and always current. Sourcing only adds definitions, so remember which names
+# came from the file and drop them first: that way deleted, renamed and disabled
+# aliases stop working in this shell, and aliases Alien doesn't own are left
+# alone.
+typeset -ga _alien_loaded
+_alien_reload() {
+  emulate -L zsh
+  local file="$ALIEN_HOME/aliases.sh" line
+  [[ -r $file ]] || return 0
+  (( ${#_alien_loaded} )) && unalias -- $_alien_loaded 2>/dev/null
+  _alien_loaded=()
+  while IFS= read -r line; do
+    [[ $line == "alias "*"='"* ]] || continue
+    line=${line#alias }
+    _alien_loaded+=("${line%%=*}")
+  done < "$file"
+  source "$file"
+}
+_alien_reload
 
 # Index aliases the user already has defined in their rc files and plugins.
 # We pipe `alias` (the shell builtin) into the binary, which merges them into
@@ -116,7 +134,7 @@ alien() {
       fc -ln -50 2>/dev/null | command alien "$@"
     fi
     rc=$?
-    [[ -r "$ALIEN_HOME/aliases.sh" ]] && source "$ALIEN_HOME/aliases.sh"
+    _alien_reload
     return $rc
   fi
   local prev
@@ -124,7 +142,7 @@ alien() {
   prev=${prev##[[:space:]]##}
   command alien --prev-cmd "$prev" "$@"
   local rc=$?
-  [[ -r "$ALIEN_HOME/aliases.sh" ]] && source "$ALIEN_HOME/aliases.sh"
+  _alien_reload
   # Refresh the tracking name set (the alias list may have just changed)
   # and fold any pending hits, detached so it never blocks the prompt.
   if [[ "$ALIEN_TRACK" != 0 ]]; then
@@ -158,6 +176,8 @@ a() {
 #            the expanded command when ALIEN_TAB_INSERT=command)
 #   e     -> open `alien edit <name>`
 #   d     -> open `alien delete <name>`
+# Edit and delete go through the `alien` wrapper above, not `command alien`, so
+# the change is re-sourced into this shell.
 
 # _alien_tab_text echoes what Tab should insert for the selected alias: the
 # alias name (default) or its expanded command. The mode comes from the
@@ -233,12 +253,12 @@ _alien_fzf_widget() {
       ;;
     ctrl-e)
       zle -I
-      command alien edit "$name"
+      alien edit "$name"
       zle reset-prompt
       ;;
     ctrl-d)
       zle -I
-      command alien delete "$name"
+      alien delete "$name"
       zle reset-prompt
       ;;
   esac
@@ -279,10 +299,10 @@ _alien_pick_cli() {
       print -z -- "$(_alien_tab_text "$name") "
       ;;
     ctrl-e)
-      command alien edit "$name"
+      alien edit "$name"
       ;;
     ctrl-d)
-      command alien delete "$name"
+      alien delete "$name"
       ;;
   esac
 }
